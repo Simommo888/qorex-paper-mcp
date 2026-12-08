@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qorex-paper-mcp"
+version = "1.0.0"
+description = "Official MCP Bridge, CLI & Agent Skill for Qorex AI Paper — Verifiable Financial Ground-Truth, 61,954+ Workpaper Tables Search & Risk Audit Engine."
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.9"
+authors = [{name = "Qorex Paper Contributors"}]
+keywords = ["mcp", "financial-data", "research-workpapers", "table-rag", "ai-agent", "a-shares", "hk-stocks"]
+dependencies = []
+
+[project.urls]
+Homepage = "https://qorexaipaper.com"
+Documentation = "https://qorexaipaper.com/guide"
+Repository = "https://github.com/Simommo888/qorex-paper-mcp"
+
+[project.scripts]
+qorex-paper-mcp = "qorex_paper_mcp.server:main"
+qorex-paper = "qorex_paper_mcp.server:cli_main"

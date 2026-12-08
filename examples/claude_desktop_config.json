@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "qorex-workpapers": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/Simommo888/qorex-paper-mcp",
+        "qorex-paper-mcp"
+      ],
+      "env": {
+        "QOREX_API_KEY": "YOUR_API_KEY"
+      }
+    }
+  }
+}
