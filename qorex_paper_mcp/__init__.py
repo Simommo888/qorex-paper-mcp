@@ -1,6 +1,12 @@
-"""Qorex AI Paper — Zero-dependency MCP Stdio Bridge & CLI."""
+"""Qorex AI Paper MCP bridge and CLI."""
 
-from .server import main
+__version__ = "1.1.0"
 
-__version__ = "1.0.0"
-__all__ = ["main", "__version__"]
+
+def main() -> None:
+    from .server import main as run
+
+    run()
+
+
+__all__ = ["__version__", "main"]

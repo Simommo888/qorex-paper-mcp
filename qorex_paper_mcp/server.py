@@ -1,189 +1,202 @@
-#!/usr/bin/env python3
-"""
-Zero-dependency Stdio <-> Streamable HTTP MCP Bridge & CLI for Qorex AI Paper.
-
-Supports:
-1. Stdio MCP Server mode (for Claude Desktop, Cursor, Codex, OpenClaw, etc.):
-   $ qorex-paper-mcp
-2. Direct CLI inspection mode:
-   $ qorex-paper tools
-   $ qorex-paper search-tables "储能电池毛利率"
-   $ qorex-paper search-rag "液冷"
-   $ qorex-paper xray "300750,000333,002463"
-   $ qorex-paper financials 300750
-"""
+"""Command-line tools and a line-delimited stdio bridge for Qorex AI Paper."""
 
 import argparse
+import datetime
 import json
-import os
+import re
 import sys
-import urllib.error
-import urllib.parse
-import urllib.request
-from typing import Any, Dict, Optional
+from typing import Any
 
-DEFAULT_BASE_URL = "https://qorexaipaper.com"
+from .transport import (
+    DEFAULT_BASE_URL,
+    TransportError,
+    error,
+    get_config,
+    post_mcp_rpc,
+    request_json,
+)
+
+__all__ = ["DEFAULT_BASE_URL", "cli_main", "get_config", "main", "post_mcp_rpc", "run_stdio_bridge"]
 
 
-def get_config() -> tuple[str, str]:
-    base = os.getenv("QOREX_BASE_URL", DEFAULT_BASE_URL).strip().rstrip("/")
-    key = os.getenv("QOREX_API_KEY", "").strip()
-    return base, key
+def _utf8(*streams):
+    for stream in streams:
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
 
 
-def post_mcp_rpc(payload: Dict[str, Any], base_url: str, api_key: str, timeout: int = 30) -> Optional[Dict[str, Any]]:
-    url = f"{base_url}/mcp"
-    headers = {
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-        "User-Agent": "qorex-paper-mcp/1.0.0",
-    }
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
-
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
-    rpc_id = payload.get("id")
-    is_notification = "id" not in payload or str(payload.get("method", "")).startswith("notifications/")
-
+def _handle_line(line, base_url, api_key):
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw = resp.read().decode("utf-8", errors="replace").strip()
-            if is_notification:
-                return None
-            return json.loads(raw) if raw else {"jsonrpc": "2.0", "id": rpc_id, "result": {}}
-    except urllib.error.HTTPError as e:
-        if is_notification:
-            return None
-        err_body = e.read().decode("utf-8", errors="replace")[:500]
-        return {
-            "jsonrpc": "2.0",
-            "id": rpc_id,
-            "error": {"code": -32000, "message": f"HTTP {e.code}: {err_body}"},
-        }
-    except Exception as e:
-        if is_notification:
-            return None
-        return {
-            "jsonrpc": "2.0",
-            "id": rpc_id,
-            "error": {"code": -32001, "message": f"Connection error to {url}: {e}"},
-        }
+        msg = json.loads(line)
+    except (ValueError, RecursionError):
+        return error(None, -32700, "Parse error")
+    if not isinstance(msg, list):
+        return post_mcp_rpc(msg, base_url, api_key)
+    if not msg:
+        return error(None, -32600, "Invalid empty batch")
+    responses = [post_mcp_rpc(item, base_url, api_key) for item in msg]
+    return [r for r in responses if r is not None] or None
 
 
 def run_stdio_bridge() -> None:
-    """Run standard MCP JSON-RPC 2.0 over stdin/stdout."""
-    base_url, api_key = get_config()
-    if hasattr(sys.stdin, "reconfigure"):
-        sys.stdin.reconfigure(encoding="utf-8")
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
-
-    for raw_line in sys.stdin:
-        line = raw_line.strip()
-        if not line:
-            continue
-        try:
-            msg = json.loads(line)
-        except json.JSONDecodeError:
-            err = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}
-            sys.stdout.write(json.dumps(err, ensure_ascii=False) + "\n")
-            sys.stdout.flush()
-            continue
-
-        if isinstance(msg, list):
-            responses = []
-            for item in msg:
-                res = post_mcp_rpc(item, base_url, api_key)
-                if res is not None:
-                    responses.append(res)
-            if responses:
-                sys.stdout.write(json.dumps(responses, ensure_ascii=False) + "\n")
-                sys.stdout.flush()
-        else:
-            res = post_mcp_rpc(msg, base_url, api_key)
-            if res is not None:
-                sys.stdout.write(json.dumps(res, ensure_ascii=False) + "\n")
-                sys.stdout.flush()
+    _utf8(sys.stdin, sys.stdout, sys.stderr)
+    base, key = get_config()
+    for line in sys.stdin:
+        if line.strip():
+            response = _handle_line(line, base, key)
+            if response is not None:
+                print(json.dumps(response, ensure_ascii=True, allow_nan=False), flush=True)
 
 
-def call_tool_cli(tool_name: str, arguments: Dict[str, Any]) -> None:
-    base_url, api_key = get_config()
-    resp = post_mcp_rpc(
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {"name": tool_name, "arguments": arguments},
-        },
-        base_url,
-        api_key,
+def _rpc(method, params):
+    base, key = get_config()
+    result = post_mcp_rpc(
+        {"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, base, key
     )
-    if not resp:
-        return
-    if "error" in resp:
-        print(json.dumps(resp["error"], ensure_ascii=False, indent=2), file=sys.stderr)
-        sys.exit(1)
-    content = ((resp.get("result") or {}).get("content")) or []
-    for block in content:
-        if block.get("type") == "text":
-            print(block.get("text"))
+    if result and "error" in result:
+        message = result["error"].get("message", "RPC failed")
+        raise TransportError(str(message).replace(key, "[redacted]") if key else str(message))
+    if not result or not isinstance(result.get("result"), dict):
+        raise TransportError("Missing JSON-RPC result")
+    return result["result"]
 
 
-def cli_main() -> None:
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="Qorex AI Paper CLI & MCP Inspector")
-    sub = parser.add_subparsers(dest="cmd")
+def call_tool_cli(tool_name: str, arguments: dict[str, Any]) -> None:
+    result = _rpc("tools/call", {"name": tool_name, "arguments": arguments})
+    messages = [
+        b.get("text")
+        for b in result.get("content", [])
+        if isinstance(b, dict) and b.get("type") == "text" and b.get("text")
+    ]
+    if not messages:
+        raise TransportError("Tool returned no text content.")
+    if result.get("isError"):
+        _, key = get_config()
+        message = "\n".join(messages)
+        raise TransportError(message.replace(key, "[redacted]") if key else message)
+    print("\n".join(messages))
 
-    sub.add_parser("mcp", help="Start stdio MCP bridge server")
-    sub.add_parser("tools", help="List all 19 deterministic MCP tools")
 
-    p_tbl = sub.add_parser("search-tables", help="Search 61,954+ structured workpaper Markdown tables")
-    p_tbl.add_argument("query", help="Search keywords, e.g. '储能电池毛利率' or 'HBM'")
-    p_tbl.add_argument("--limit", type=int, default=3)
+def list_tools(public=False):
+    base, key = get_config()
+    if public or not key:
+        tools = request_json(base + "/.well-known/mcp.json").get("tools")
+        source = "public manifest, calls require an MCP key"
+        public = True
+    else:
+        tools = _rpc("tools/list", {}).get("tools")
+        source = "authenticated tools/list"
 
-    p_rag = sub.add_parser("search-rag", help="Search 45,000+ whitelisted qualitative evidence chunks")
-    p_rag.add_argument("query", help="Search keywords, e.g. '液冷'")
-    p_rag.add_argument("--limit", type=int, default=5)
+    def valid(tool):
+        if public:
+            return isinstance(tool, str) and bool(tool)
+        return isinstance(tool, dict) and isinstance(tool.get("name"), str) and bool(tool["name"])
 
-    p_xray = sub.add_parser("xray", help="Batch risk audit across a stock watchlist")
-    p_xray.add_argument("symbols", help="Comma-separated symbols, e.g. '300750,000333,002463'")
+    if not isinstance(tools, list) or not tools or not all(map(valid, tools)):
+        raise TransportError("Missing or malformed Qorex tool list.")
+    print(f"Qorex AI Paper ({base}) — {len(tools)} MCP tools ({source})")
+    for i, tool in enumerate(tools, 1):
+        if isinstance(tool, str):
+            print(f"{i:2d}. {tool}")
+        else:
+            print(f"{i:2d}. {tool['name']:34s} {tool.get('description', '')}")
 
-    p_fin = sub.add_parser("financials", help="Fetch unified 100M-CNY and pct financials plus 6D risk audit")
-    p_fin.add_argument("symbol", help="Stock symbol, e.g. 300750")
-    p_fin.add_argument("--periods", type=int, default=4)
 
-    args = parser.parse_args()
-    base_url, api_key = get_config()
+def _symbol(value):
+    if not re.fullmatch("[0-9]{6}", value):
+        raise argparse.ArgumentTypeError("Expected a six-digit A-share symbol.")
+    return value
 
+
+def _date(value):
+    if not re.fullmatch("[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise argparse.ArgumentTypeError("Expected YYYY-MM-DD.")
+    return datetime.date.fromisoformat(value).isoformat()
+
+
+def _run(args):
     if args.cmd in (None, "mcp"):
         run_stdio_bridge()
     elif args.cmd == "tools":
-        resp = post_mcp_rpc({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, base_url, api_key)
-        tools = ((resp or {}).get("result") or {}).get("tools") or []
-        print(f"Qorex AI Paper ({base_url}) — {len(tools)} MCP Tools:")
-        for i, t in enumerate(tools, 1):
-            print(f"  {i:2d}. {t['name']:34s} {t['description']}")
-    elif args.cmd == "search-tables":
-        call_tool_cli("search_workpaper_tables", {"query": args.query, "limit": args.limit})
-    elif args.cmd == "search-rag":
-        call_tool_cli("search_rag_evidence", {"query": args.query, "limit": args.limit})
+        list_tools(args.public)
+    elif args.cmd == "sample":
+        base, _ = get_config()
+        data = request_json(base + "/v1/services/filing-facts?symbol=300750&period=2026-09-30")
+        if (
+            data.get("symbol") != "300750"
+            or data.get("period") != "2026-09-30"
+            or not data.get("items")
+            or data.get("locked")
+        ):
+            raise TransportError("The public filing example is unavailable.")
+        print(
+            json.dumps(
+                {"company_page": base + "/stocks/300750", "filing": data},
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+    elif args.cmd in ("search-tables", "search-rag"):
+        name = "search_workpaper_tables" if args.cmd == "search-tables" else "search_rag_evidence"
+        call_tool_cli(name, {"query": args.query, "limit": args.limit})
     elif args.cmd == "xray":
         call_tool_cli("xray_watchlist", {"symbols": args.symbols})
     elif args.cmd == "financials":
-        call_tool_cli("get_financial_ground_truth", {"symbol": args.symbol, "periods": args.periods})
+        call_tool_cli(
+            "get_financial_ground_truth", {"symbol": args.symbol, "periods": args.periods}
+        )
+    elif args.cmd == "facts":
+        fields = {"symbol": args.symbol}
+        if args.period:
+            fields["period"] = args.period
+        call_tool_cli("get_filing_facts", fields)
+    elif args.cmd in ("coverage", "metrics"):
+        tool = "get_data_coverage" if args.cmd == "coverage" else "get_business_metrics"
+        call_tool_cli(tool, {k: v for k, v in vars(args).items() if k != "cmd" and v is not None})
+
+
+def cli_main() -> None:
+    _utf8(sys.stdout, sys.stderr)
+    parser = argparse.ArgumentParser(description="Qorex AI Paper CLI and MCP bridge")
+    sub = parser.add_subparsers(dest="cmd")
+    sub.add_parser("mcp", help="Start the stdio bridge")
+    tools = sub.add_parser("tools", help="List tools (public manifest when no key is set)")
+    tools.add_argument("--public", action="store_true", help="Only read the public manifest")
+    sub.add_parser("sample", help="Read the public 300750 filing example without sending a key")
+    for name, limit, help_text in (
+        ("search-tables", 3, "Search research tables"),
+        ("search-rag", 5, "Search text evidence"),
+    ):
+        search = sub.add_parser(name, help=help_text)
+        search.add_argument("query")
+        search.add_argument("--limit", type=int, default=limit)
+    sub.add_parser("xray", help="Check a watchlist").add_argument("symbols")
+    fin = sub.add_parser("financials", help="Fetch financial statements and risk data")
+    fin.add_argument("symbol")
+    fin.add_argument("--periods", type=int, default=4)
+    facts = sub.add_parser("facts", help="Get A-share filing amounts, units, PDF pages and URLs")
+    facts.add_argument("symbol", type=_symbol)
+    facts.add_argument("--period", type=_date, help="Reporting period end, YYYY-MM-DD")
+    for cmd, help_text in (
+        ("coverage", "Inspect dataset coverage"),
+        ("metrics", "Get business metrics"),
+    ):
+        p = sub.add_parser(cmd, help=help_text)
+        p.add_argument("--dataset")
+        p.add_argument("--symbol")
+        p.add_argument("--offset", type=int)
+        p.add_argument("--limit", type=int)
+        if cmd == "metrics":
+            p.add_argument("--series")
+            p.add_argument("--as-of", type=_date, help="Record date cutoff, YYYY-MM-DD")
+    try:
+        _run(parser.parse_args())
+    except TransportError as exc:
+        parser.exit(1, f"Qorex: {exc}\n")
 
 
 def main() -> None:
-    if len(sys.argv) > 1 and sys.argv[1] in ("tools", "search-tables", "search-rag", "xray", "financials", "-h", "--help"):
-        cli_main()
-    else:
-        run_stdio_bridge()
+    cli_main()
 
 
 if __name__ == "__main__":

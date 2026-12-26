@@ -1,121 +1,69 @@
-# Qorex Paper MCP (`qorex-paper-mcp`)
+# Qorex 研记 · 财报原文页码查询与研报表格检索
 
-> **Verifiable Financial Ground-Truth, 61,954+ Structured Workpaper Tables Search & Risk Audit Engine for AI Agents.**  
-> 面向 AI Agent 与专业研究者的「反幻觉 · 可证伪 · 时空对齐」结构化投研底稿层（Remote MCP / Stdio Bridge / CLI / Agent Skill）。
+[Qorex AI Paper](https://www.qorexaipaper.com/) · [公司检索](https://www.qorexaipaper.com/explore) · [研报表格](https://www.qorexaipaper.com/rag) · [开发者指南](https://www.qorexaipaper.com/guide) · [MCP 工具目录](https://www.qorexaipaper.com/.well-known/mcp.json)
 
-[![Protocol](https://img.shields.io/badge/MCP-Streamable_HTTP_%26_Stdio-175cd3)](https://qorexaipaper.com/guide)
-[![Tools](https://img.shields.io/badge/Deterministic_Tools-19-067647)](https://qorexaipaper.com/guide)
-[![Workpaper Tables](https://img.shields.io/badge/Indexed_Tables-61%2C954%2B-101828)](https://qorexaipaper.com/rag)
-[![License: MIT](https://img.shields.io/badge/License-MIT-667085.svg)](./LICENSE)
+This Python bridge connects a local MCP client to Qorex AI Paper. Use the public examples to check a disclosed amount against the original PDF, then use the CLI or MCP tools for financial research. Python 3.9+, standard library at runtime.
 
----
+## 从 A 股财报数字跳到公告 PDF 对应页
 
-## Why Qorex Paper? / 为什么投研 Agent 需要确定性底稿层？
+在[宁德时代（300750）公司档案](https://www.qorexaipaper.com/stocks/300750#sec-financials)选择报告期，点击带链接的金额。以下示例取自 2026 年三季报，表内金额是 1 月至 9 月的合并累计数。点击右栏可直接核对原行。
 
-Feeding raw 150-column financial statements and unverified web snippets directly into LLMs causes three fatal failures:
-1. **Unit & Caliber Hallucinations (口径与单位幻觉):** Mixing `CNY`, `10k CNY`, and `100M CNY (亿元)` or single-quarter vs. YTD figures. Qorex pre-normalizes core statements into unified `亿元 / %` fields (~70% token reduction) with `verify_numbers` pre-publication checks.
-2. **Survivorship & Hype Bias (缺少证伪与排雷):** Standard market APIs only report headlines—never telling your Agent about upcoming massive restricted-share lock-up cliffs, repeated earnings disclosure delays, 12-item 3-statement accounting cross-check anomalies, or fragile sell-side rumors.
-3. **Fragmented Data Tables (表格被传统 RAG 切碎):** Qorex indexes **61,954+ intact Markdown data tables** extracted directly from 961 deep T1/T2/T5 research workpapers (`Table-RAG`), plus **45,000+ whitelisted qualitative evidence chunks** and **53 live A-vs-B industry expectation-gap debates**.
+| 合并报表项目 | 人民币千元 | 公告 PDF |
+|---|---:|---|
+| 营业总收入 | 442,137,424 | [利润表第 9 页](https://static.cninfo.com.cn/finalpage/2026-10-21/1225613175.PDF#page=9) |
+| 归属于母公司股东的净利润（归母净利润） | 64,530,063 | [利润表第 10 页](https://static.cninfo.com.cn/finalpage/2026-10-21/1225613175.PDF#page=10) |
+| 经营活动产生的现金流量净额 | 61,625,487 | [现金流量表第 11 页](https://static.cninfo.com.cn/finalpage/2026-10-21/1225613175.PDF#page=11) |
 
----
+[原表金额、单位和页码](https://www.qorexaipaper.com/stocks/300750.md)也有 Markdown 版。若阅读器停在首页，可手动输入链接中 `#page=` 对应的 PDF 页序。换算亿元时将千元数除以 100,000。计算单季数需对齐前后两份报表的币种、单位、合并范围和更正版本。
 
-## Quick Start (30 Seconds) / 30 秒极速接入
+港股的公开资料可能只定位到报表。例如[腾讯控股（HK00700）](https://www.qorexaipaper.com/stocks/HK00700)的 2026 年中期报告，简明综合收益表在[港交所 PDF 第 25 页](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0825/2026082500557_c.pdf#page=25)，印刷页码是 24。逐项金额、期间和币种需要另行核对。
 
-### Option A: Native Streamable HTTP MCP (Recommended for Cursor / Antigravity / Claude Code / Codex / Cherry Studio)
+## Try the public example / 公开示例
 
-Add to your MCP configuration (`mcp.json`):
-
-```json
-{
-  "mcpServers": {
-    "qorex-workpapers": {
-      "url": "https://qorexaipaper.com/mcp",
-      "headers": {
-        "Authorization": "Bearer YOUR_API_KEY"
-      }
-    }
-  }
-}
+```sh
+python -m pip install git+https://github.com/Simommo888/qorex-paper-mcp
+qorex-paper tools --public
+qorex-paper sample
 ```
 
-> **Free No-Key Open Showcase:** You can omit `Authorization` (or leave `YOUR_API_KEY` empty) to freely test the entire 19-tool suite on open showcase symbols (`300750`, `000333`, `000651`, `002463`, `600519`, `空调`) and market-wide risk/debate overviews!
+`tools --public` reads the live tool names. `sample` prints the company link, original amounts, units, reporting basis and PDF links for the public example above. Both requests omit the API key. From a source checkout you can also run `python examples/quickstart_demo.py` without installing the package.
 
-### Option B: Zero-Dependency Stdio Bridge (`uvx` / `pip`, for Claude Desktop & Local Agent Frameworks)
+## Remote MCP 与本地桥接
 
-Zero third-party Python dependencies (`Python >= 3.9` stdlib only):
+Remote endpoint: [https://www.qorexaipaper.com/mcp](https://www.qorexaipaper.com/guide). The service uses JSON-RPC over HTTP with JSON responses. MCP requests, including initialization and `tools/list`, require a Bearer key with MCP access. Tool calls are subject to the account's quota and report permissions. Public examples are available without an account.
 
-```json
-{
-  "mcpServers": {
-    "qorex-workpapers": {
-      "command": "uvx",
-      "args": [
-        "--from",
-        "git+https://github.com/Simommo888/qorex-paper-mcp",
-        "qorex-paper-mcp"
-      ],
-      "env": {
-        "QOREX_API_KEY": "YOUR_API_KEY"
-      }
-    }
-  }
-}
-```
+- **Remote HTTP** · 在支持远程 MCP 的客户端中参考 [Cursor 配置](examples/cursor_mcp.json)。请求地址使用 `https://www.qorexaipaper.com/mcp`，请求头为 `Authorization: Bearer YOUR_API_KEY`。
+- **Local stdio** · 参考 [Claude Desktop 配置](examples/claude_desktop_config.json)，或在安装后启动 `qorex-paper-mcp`。在运行进程的私有环境变量中设置 `QOREX_API_KEY`。仅在使用自己信任的服务时覆盖 `QOREX_BASE_URL`。桥接器不会把凭据转发到重定向目标。
+- **Agent instructions** · [研究与引用步骤](skills/qorex-workpapers/SKILL.md)说明如何核对来源、保留口径和标记缺项。
 
-### Option C: Install the Agent Research SOP Skill
+Keep actual keys in a local secret store. Replace placeholders only in your private configuration. Never commit credentials or include them in prompts or shared logs.
 
-Copy [`skills/qorex-workpapers/SKILL.md`](./skills/qorex-workpapers/SKILL.md) into your Agent's skills directory:
-- **Claude Code:** `~/.claude/skills/qorex-workpapers/SKILL.md`
-- **Codex / Universal Agents:** `~/.agents/skills/qorex-workpapers/SKILL.md`
+## CLI examples / 需要 MCP 权限的命令
 
-### Option D: Terminal CLI Quick Test
-
-```bash
-pip install git+https://github.com/Simommo888/qorex-paper-mcp
-
-# List all 19 MCP tools
+```sh
 qorex-paper tools
-
-# Search 61,954+ structured workpaper Markdown tables
-qorex-paper search-tables "储能电池毛利率"
-
-# Run batch risk X-Ray on a stock watchlist
-qorex-paper xray "300750,000333,002463,688981"
-
-# Fetch unified 亿元/% financials & 6D governance risk audit
-qorex-paper financials 300750
+qorex-paper coverage --dataset daily_quotes --symbol 300750
+qorex-paper facts 300750 --period 2026-09-30
+qorex-paper metrics --dataset employee_structure --symbol 300750 --limit 2
+qorex-paper financials 300750 --periods 4
+qorex-paper search-tables "毛利率" --limit 3
+qorex-paper search-rag "液冷"
+qorex-paper xray "300750,000333,002463"
 ```
 
----
+With a key, `tools` calls the authenticated server. Without a key it labels the public manifest. A rejected key fails visibly. HTTP 401 indicates an authentication problem, 403 requires an access check and 429 means a limit was reached. Check the account before repeating a request.
 
-## All 19 Deterministic MCP Tools / 全部 19 个确定性底稿工具
+| Task | MCP tools |
+|---|---|
+| 数据覆盖、逐项公告、业务指标 | `get_data_coverage`, `get_filing_facts`, `get_business_metrics` |
+| 研究范围与报告 | `list_coverage`, `research_scope`, `get_report_summary`, `unlock_report_full` |
+| 财务、同业与交叉核对 | `get_financial_ground_truth`, `get_peer_valuation_brief`, `get_catalyst_and_flow`, `verify_numbers` |
+| 研报表格和证据 | `search_workpaper_tables`, `search_rag_evidence` |
+| 行业与产业链 | `get_industry_brief`, `trace_supply_chain`, `get_macro_commodity_transmission` |
+| 自选股与市场 | `xray_watchlist`, `market_radar`, `scan_risk_calendar`, `scan_contradictions`, `track_theme_lifecycle`, `get_quant_and_master_lens` |
 
-| Category | MCP Tool | Description |
-|---|---|---|
-| **Table & Evidence RAG** | `search_workpaper_tables` | Search **61,954+** intact Markdown data tables (capacity, cost breakdown, 10-year peer ROE, customer concentration) across 961 T1/T2/T5 workpapers. |
-| **Table & Evidence RAG** | `search_rag_evidence` | Search **45,000+** whitelisted evidence chunks (workpaper chapters, cross-source sentiment dailies, T1 13D scorecards, industry fact cards, verified Board Secretary Q&As). |
-| **Batch Risk & Chain** | `xray_watchlist` | One-call batch risk matrix for up to 30 stocks: upcoming lock-up cliffs (`亿元` & `% of float`), earnings rescheduling counts, share pledges, goodwill, and valuation percentiles. |
-| **Batch Risk & Chain** | `trace_supply_chain` | Link commodity spot-futures basis (backwardation/contango) with upstream/midstream/downstream gross margins, ROE, and expectation-gap debates. |
-| **6-Step Research SOP** | `list_coverage` | Query covered T1/T2/T5 workpapers, showcase symbols, and daily offline snapshot timestamp. |
-| **6-Step Research SOP** | `market_radar` | Daily market breadth, cycle signals, 8 screening frameworks, TrendSonar hot themes, and SW industry valuation medians. |
-| **6-Step Research SOP** | `research_scope` | Company profile, concept 3D authenticity verification (anti-hype check), and covered workpapers. |
-| **6-Step Research SOP** | `get_industry_brief` | T2 industry tech-route/supply-demand/competition atoms + 5-year sector valuation percentiles & commodity spot data. |
-| **6-Step Research SOP** | `get_financial_ground_truth` | Unified `亿元 / %` multi-period core financial statements, DuPont, business segments, T5 12-item accounting cross-checks & 6D governance risk audit. |
-| **6-Step Research SOP** | `get_peer_valuation_brief` | Real-time peer comparison matrix, T5 10-year competitive positioning & 3y/5y/10y historical valuation percentiles. |
-| **6-Step Research SOP** | `get_catalyst_and_flow` | Exact `Post-Report Delta` (price & PE/PB change since workpaper anchor date), chip win-rate (`cyq_perf`), institutional flows & 468-factor exposures. |
-| **6-Step Research SOP** | `verify_numbers` | Pre-publication zero-hallucination numeric gate verifying latest close, PE/PB percentiles, 2-period `亿元` financials & goodwill/pledge figures. |
-| **6-Step Research SOP** | `get_report_summary` | Free L1 executive highlights and full section/table directory for any of the 961 T1/T2/T5 workpapers. |
-| **6-Step Research SOP** | `unlock_report_full` | Retrieve full sanitized Markdown text or specific `section_id` chapters (with 40–83 embedded tables per workpaper). |
-| **Market Intelligence** | `scan_risk_calendar` | Market-wide upcoming restricted-share lock-up cliffs, financial report rescheduling alerts, high share pledges & high goodwill-to-equity watchlists. |
-| **Market Intelligence** | `scan_contradictions` | 53 live institutional A-vs-B industry debates with consensus, expectation gap, fragile-evidence debunking, invalidators & future checkpoints. |
-| **Market Intelligence** | `track_theme_lifecycle` | Theme lifecycle acceleration scores, chronological TrendSonar event timelines & full-text search across verified Board Secretary Q&As. |
-| **Market Intelligence** | `get_quant_and_master_lens` | 468 transparent quantitative factor contracts, classic master strategy rankings & VCP volatility contraction leaders. |
-| **Market Intelligence** | `get_macro_commodity_transmission` | Commodity spot vs. dominant futures basis, mutual fund industry allocation weights & structural macro indicators. |
+`facts` 适用于六位 A 股证券代码。省略期间时返回最近有核验项目的一期。未返回的字段保留为缺项。检索[研究文库](https://www.qorexaipaper.com/catalog)时，注明报告日期，分开标明研究预测和法定披露。工具清单及覆盖范围以[在线目录](https://www.qorexaipaper.com/.well-known/mcp.json)和[公开数据说明](https://www.qorexaipaper.com/llms.txt)为准。
 
----
+## Development
 
-## Compliance & Objective Information Disclaimer / 合规与客观信息服务声明
-
-- **Objective Technical Data Only:** Qorex AI Paper and `qorex-paper-mcp` provide objective historical/daily-closing corporate data, mechanical financial-statement cross-checks, and structured research workpaper interfaces for software developers and AI Agents.
-- **No Investment Advice:** Nothing provided by this tool or service constitutes securities investment consulting, target-price predictions,收益承诺, or buy/sell recommendations.
-- **Copyright & Source Hygiene:** All indexed corpora strictly enforce a first-party & statutory-public-disclosure whitelist.
+Run `python -m unittest discover -s tests -v` for local HTTP and stdio tests. No account is required. [MIT license](LICENSE). Financial information is for research and source verification. This project does not provide investment advice.

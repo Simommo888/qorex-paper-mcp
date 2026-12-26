@@ -2,20 +2,22 @@ startCommand:
   type: stdio
   configSchema:
     type: object
+    required: [qorexApiKey]
     properties:
       qorexApiKey:
         type: string
-        description: "Optional Qorex API Key (leave empty to test free open-showcase symbols like 300750, 000333, 000651, 002463)."
+        minLength: 1
+        description: "Bearer key for an account with MCP access. Supply via secret configuration."
       qorexBaseUrl:
         type: string
-        default: "https://qorexaipaper.com"
+        default: "https://www.qorexaipaper.com"
         description: "Qorex AI Paper service endpoint."
   commandFunction: |-
     (config) => ({
       command: 'python',
       args: ['-m', 'qorex_paper_mcp'],
       env: {
-        QOREX_API_KEY: config.qorexApiKey || '',
-        QOREX_BASE_URL: config.qorexBaseUrl || 'https://qorexaipaper.com'
+        QOREX_API_KEY: config.qorexApiKey,
+        QOREX_BASE_URL: config.qorexBaseUrl || 'https://www.qorexaipaper.com'
       }
     })
