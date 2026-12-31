@@ -7,17 +7,17 @@ startCommand:
       qorexApiKey:
         type: string
         minLength: 1
-        description: "Bearer key for an account with MCP access. Supply via secret configuration."
+        description: "Bearer key for Qorex MCP 6.0.0 access (obtain at https://www.qorexaipaper.com/me)."
       qorexBaseUrl:
         type: string
         default: "https://www.qorexaipaper.com"
-        description: "Qorex AI Paper service endpoint."
+        description: "Qorex AI Paper MCP service origin (or /mcp/v6, /mcp/v5)."
   commandFunction: |-
     (config) => ({
       command: 'python',
       args: ['-m', 'qorex_paper_mcp'],
       env: {
-        QOREX_API_KEY: config.qorexApiKey,
+        QOREX_MCP_KEY: config.qorexApiKey,
         QOREX_BASE_URL: config.qorexBaseUrl || 'https://www.qorexaipaper.com'
       }
     })

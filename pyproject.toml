@@ -4,18 +4,18 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qorex-paper-mcp"
-version = "1.1.0"
-description = "Qorex AI Paper MCP bridge and CLI for financial filing citations, A-share and Hong Kong research, and workpaper table search."
+version = "2.0.0"
+description = "Qorex AI Paper MCP 6.0.0 bridge and CLI for A-share & Hong Kong financial filing verification, business breakdown, peer comparison, screening, and evidence retrieval."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.9"
 authors = [{name = "Qorex Paper Contributors"}]
-keywords = ["mcp", "financial-data", "research-workpapers", "table-rag", "ai-agent", "a-shares", "hk-stocks"]
+keywords = ["mcp", "mcp-6", "financial-data", "research-workpapers", "table-rag", "ai-agent", "a-shares", "hk-stocks"]
 dependencies = []
 
 [project.urls]
 Homepage = "https://www.qorexaipaper.com"
-Documentation = "https://www.qorexaipaper.com/guide"
+Documentation = "https://www.qorexaipaper.com/mcp.html"
 Repository = "https://github.com/Simommo888/qorex-paper-mcp"
 
 [project.scripts]

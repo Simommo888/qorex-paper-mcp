@@ -1,6 +1,6 @@
-"""Qorex AI Paper MCP bridge and CLI."""
+"""Qorex AI Paper MCP 6.0.0 bridge and CLI."""
 
-__version__ = "1.1.0"
+__version__ = "2.0.0"
 
 
 def main() -> None:

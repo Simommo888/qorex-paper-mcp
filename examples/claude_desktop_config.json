@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "qorex-workpapers": {
+    "qorex-mcp": {
       "command": "uvx",
       "args": [
         "--from",
@@ -8,7 +8,7 @@
         "qorex-paper-mcp"
       ],
       "env": {
-        "QOREX_API_KEY": "YOUR_API_KEY"
+        "QOREX_MCP_KEY": "YOUR_QOREX_MCP_KEY"
       }
     }
   }

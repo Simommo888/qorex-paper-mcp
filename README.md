@@ -1,69 +1,111 @@
-# Qorex 研记 · 财报原文页码查询与研报表格检索
+# Qorex 研记 · MCP 6.0.0 财报原文核验与投研底座
 
-[Qorex AI Paper](https://www.qorexaipaper.com/) · [公司检索](https://www.qorexaipaper.com/explore) · [研报表格](https://www.qorexaipaper.com/rag) · [开发者指南](https://www.qorexaipaper.com/guide) · [MCP 工具目录](https://www.qorexaipaper.com/.well-known/mcp.json)
+[Qorex 研记首页](https://www.qorexaipaper.com/) · [全市场热力图](https://www.qorexaipaper.com/index.html) · [MCP 6.0.0 接入中心](https://www.qorexaipaper.com/mcp.html) · [Agent Skill 文档](https://www.qorexaipaper.com/skill.md) · [在线服务清单](https://www.qorexaipaper.com/.well-known/mcp.json)
 
-This Python bridge connects a local MCP client to Qorex AI Paper. Use the public examples to check a disclosed amount against the original PDF, then use the CLI or MCP tools for financial research. Python 3.9+, standard library at runtime.
+`qorex-paper-mcp` (`v2.0.0`) 是 [Qorex 研记](https://www.qorexaipaper.com/) 的官方 **MCP 6.0.0** 本地 stdio 桥接器与命令行工具（Python 3.9+，运行时零第三方依赖）。通过标准 Streamable HTTP 协议（`2025-11-25`）连接 `https://www.qorexaipaper.com/mcp`，将 10 个统一投研与原文核对工具、5 个工作流提示词和 5 类只读资源接入 Claude Code、Cursor、Codex、Claude Desktop 及自定义 Python Agent。
 
-## 从 A 股财报数字跳到公告 PDF 对应页
-
-在[宁德时代（300750）公司档案](https://www.qorexaipaper.com/stocks/300750#sec-financials)选择报告期，点击带链接的金额。以下示例取自 2026 年三季报，表内金额是 1 月至 9 月的合并累计数。点击右栏可直接核对原行。
-
-| 合并报表项目 | 人民币千元 | 公告 PDF |
-|---|---:|---|
-| 营业总收入 | 442,137,424 | [利润表第 9 页](https://static.cninfo.com.cn/finalpage/2026-10-21/1225613175.PDF#page=9) |
-| 归属于母公司股东的净利润（归母净利润） | 64,530,063 | [利润表第 10 页](https://static.cninfo.com.cn/finalpage/2026-10-21/1225613175.PDF#page=10) |
-| 经营活动产生的现金流量净额 | 61,625,487 | [现金流量表第 11 页](https://static.cninfo.com.cn/finalpage/2026-10-21/1225613175.PDF#page=11) |
-
-[原表金额、单位和页码](https://www.qorexaipaper.com/stocks/300750.md)也有 Markdown 版。若阅读器停在首页，可手动输入链接中 `#page=` 对应的 PDF 页序。换算亿元时将千元数除以 100,000。计算单季数需对齐前后两份报表的币种、单位、合并范围和更正版本。
-
-港股的公开资料可能只定位到报表。例如[腾讯控股（HK00700）](https://www.qorexaipaper.com/stocks/HK00700)的 2026 年中期报告，简明综合收益表在[港交所 PDF 第 25 页](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0825/2026082500557_c.pdf#page=25)，印刷页码是 24。逐项金额、期间和币种需要另行核对。
-
-## Try the public example / 公开示例
+## 快速体验公开示例（无需密钥）
 
 ```sh
 python -m pip install git+https://github.com/Simommo888/qorex-paper-mcp
+qorex-paper health
 qorex-paper tools --public
 qorex-paper sample
 ```
 
-`tools --public` reads the live tool names. `sample` prints the company link, original amounts, units, reporting basis and PDF links for the public example above. Both requests omit the API key. From a source checkout you can also run `python examples/quickstart_demo.py` without installing the package.
+- `health`：读取 `/mcp/health`，返回线上 MCP 版本（`6.0.0`）、工具数（`10`）与最新快照日期。
+- `tools --public`：读取 `/.well-known/mcp.json`，列出全部 10 个工具与可用 `view`。
+- `sample`：打印宁德时代（`300750`）2026 年三季报公开核验原值、单位、口径及巨潮 PDF 页码直链。
 
-## Remote MCP 与本地桥接
+也可以在克隆源码后不安装包直接运行 `python examples/quickstart_demo.py`。
 
-Remote endpoint: [https://www.qorexaipaper.com/mcp](https://www.qorexaipaper.com/guide). The service uses JSON-RPC over HTTP with JSON responses. MCP requests, including initialization and `tools/list`, require a Bearer key with MCP access. Tool calls are subject to the account's quota and report permissions. Public examples are available without an account.
+## 从财务数字直接核对公告 PDF 原页
 
-- **Remote HTTP** · 在支持远程 MCP 的客户端中参考 [Cursor 配置](examples/cursor_mcp.json)。请求地址使用 `https://www.qorexaipaper.com/mcp`，请求头为 `Authorization: Bearer YOUR_API_KEY`。
-- **Local stdio** · 参考 [Claude Desktop 配置](examples/claude_desktop_config.json)，或在安装后启动 `qorex-paper-mcp`。在运行进程的私有环境变量中设置 `QOREX_API_KEY`。仅在使用自己信任的服务时覆盖 `QOREX_BASE_URL`。桥接器不会把凭据转发到重定向目标。
-- **Agent instructions** · [研究与引用步骤](skills/qorex-workpapers/SKILL.md)说明如何核对来源、保留口径和标记缺项。
+以[宁德时代（300750）个股档案](https://www.qorexaipaper.com/stock.html?symbol=300750) 2026 年三季报（2026-10-21 披露，1–9 月合并报表累计数）为例：
 
-Keep actual keys in a local secret store. Replace placeholders only in your private configuration. Never commit credentials or include them in prompts or shared logs.
+| 合并报表项目 | 公告原值（千元） | 折合人民币（亿元） | 法定公告原页 |
+|---|---:|---:|---|
+| 营业总收入 | 442,137,424 | 4,421.37424 | [利润表第 9 页](https://static.cninfo.com.cn/finalpage/2026-10-21/1225613175.PDF#page=9) |
+| 归属于母公司股东的净利润 | 64,530,063 | 645.30063 | [利润表第 10 页](https://static.cninfo.com.cn/finalpage/2026-10-21/1225613175.PDF#page=10) |
+| 经营活动产生的现金流量净额 | 61,625,487 | 616.25487 | [现金流量表第 11 页](https://static.cninfo.com.cn/finalpage/2026-10-21/1225613175.PDF#page=11) |
 
-## CLI examples / 需要 MCP 权限的命令
+港股标的同样支持原表定位，例如[腾讯控股（HK00700）](https://www.qorexaipaper.com/stock.html?symbol=HK00700) 2026 年中期报告简明综合收益表位于[港交所 PDF 第 25 页](https://www1.hkexnews.hk/listedco/listconews/sehk/2026/0825/2026082500557_c.pdf#page=25)（印刷页码 24）。
+
+## 客户端接入方式
+
+线上默认端点：`https://www.qorexaipaper.com/mcp`（Streamable HTTP，JSON-RPC 2.0，协议版本 `2025-11-25`）。密钥请在[我的账户](https://www.qorexaipaper.com/me)中生成或轮换，仅存放在本地密钥管理或私有环境变量 `QOREX_MCP_KEY`（兼容 `QOREX_API_KEY`）中，切勿提交到仓库或写入对话日志。
+
+- **Claude Code**：
+  ```sh
+  claude mcp add --transport http qorex https://www.qorexaipaper.com/mcp \
+    -H "Authorization: Bearer $QOREX_MCP_KEY"
+  ```
+- **Cursor / 远程 HTTP 客户端**：参考 [examples/cursor_mcp.json](examples/cursor_mcp.json)，直接配置 `https://www.qorexaipaper.com/mcp` 与 Bearer 请求头。
+- **Claude Desktop / 本地 stdio 桥接**：参考 [examples/claude_desktop_config.json](examples/claude_desktop_config.json)，通过 `uvx` 或 `qorex-paper-mcp` 启动本地桥接器，自动协商并透传 `MCP-Protocol-Version`。
+- **Agent 投研与校稿规范**：直接复用仓库内 [skills/qorex-workpapers/SKILL.md](skills/qorex-workpapers/SKILL.md)（与线上 [skill.md](https://www.qorexaipaper.com/skill.md) 保持同步）。
+
+### 端点兼容说明
+
+| 端点 | 说明 | 服务清单 |
+|---|---|---|
+| `https://www.qorexaipaper.com/mcp` | 默认入口，列出 MCP 6.0.0 全部 10 工具，同时兼容旧版 v5 工具名调用 | [/.well-known/mcp.json](https://www.qorexaipaper.com/.well-known/mcp.json) |
+| `https://www.qorexaipaper.com/mcp/v6` | 纯 v6 端点，仅接受 MCP 6.0.0 工具契约 | [/.well-known/mcp-v6.json](https://www.qorexaipaper.com/.well-known/mcp-v6.json) |
+| `https://www.qorexaipaper.com/mcp/v5` | 历史兼容端点（如需保留 v5 `tools/list` 与返回结构，可设 `QOREX_BASE_URL=https://www.qorexaipaper.com/mcp/v5`） | [/.well-known/mcp-v5.json](https://www.qorexaipaper.com/.well-known/mcp-v5.json) |
+
+## MCP 6.0.0 十大统一工具
+
+| # | 工具名 | 可选视图 / 模式 | 典型场景 |
+|---:|---|---|---|
+| 1 | `get_market_data` | `overview`, `quote`, `bars`, `valuation`, `flows`, `events`, `macro` | 全市场涨跌宽度、个股行情与复权 K 线、资金流、宏观大宗 |
+| 2 | `get_company` | `brief`, `statements`, `ratios`, `valuation`, `ownership`, `dividends`, `risks` | 公司财务总览、多期原表、核心比率、股权与风险排雷 |
+| 3 | `analyze_business` | `segments`, `kpis`, `profit_bridge`, `cash_bridge`, `reconciliation` | 主营分部拆分、关键经营指标、利润/现金流桥与分部勾稽 |
+| 4 | `compare_companies` | `basis` / `contrast_basis` (`ytd` vs `quarter`) | 多家同业在同一报告期和统一口径下的横向对比 |
+| 5 | `screen_stocks` | `template` / `contrast_template` / 最多 8 个 AND 条件 | 结构化条件选股与口径对比（如营业总收入 vs 营业收入） |
+| 6 | `research_industry` | `overview`, `cycle`, `chain`, `exposure`, `debate` | 行业景气周期、产业链映射、主题实际收入敞口与多空分歧 |
+| 7 | `search_evidence` | `catalog`, `fact`, `page`, `tables`, `chunks`, `report` | 检索公告原文页、法定事实项、研报表格与已授权底稿证据 |
+| 8 | `verify_claims` | 每批最多 50 条逐行声明 | 校稿核对财报数字，输出 `MATCH / UNIT_MATCH / CALIBER_DIFF / CONFLICT / UNVERIFIABLE` |
+| 9 | `test_thesis` | `archive`, `evaluate`, `required` | 验算用户研究假设条件、倒推单季/年度所需增量门槛 |
+| 10 | `track_changes` | `brief`, `changes`, `calendar`, `exposure`, `impact` | 追踪财报更正、公告增量与历史筛选条件受影响清单 |
+
+- **5 个内置工作流 Prompts**：`audit_financial_claims`、`bear_case_stress_test`、`watchlist_weekly_checkup`、`industry_cycle_deepdive`、`write_research_memo`。
+- **5 类只读 Resources**：`qorex://rules/caliber`、`qorex://frameworks/{industry}`、`qorex://catalog/metrics`、`qorex://catalog/screens`、`qorex://catalog/coverage`。
+
+## CLI 命令示例（需配置 `QOREX_MCP_KEY`）
 
 ```sh
+# 查看已鉴权工具目录
 qorex-paper tools
-qorex-paper coverage --dataset daily_quotes --symbol 300750
-qorex-paper facts 300750 --period 2026-09-30
-qorex-paper metrics --dataset employee_structure --symbol 300750 --limit 2
-qorex-paper financials 300750 --periods 4
-qorex-paper search-tables "毛利率" --limit 3
-qorex-paper search-rag "液冷"
-qorex-paper xray "300750,000333,002463"
+
+# 全市场宽基与涨跌概览 (get_market_data)
+qorex-paper market --view overview --date 2026-12-29
+
+# 公司简报与关键财务指标 (get_company)
+qorex-paper company 300750 --view brief --period 2026-09-30 --metrics total,net,ocf
+
+# 分部勾稽核对 (analyze_business)
+qorex-paper business 300750 --view reconciliation --period 2026-06-30 --dimension product
+
+# 同业累计与单季对比 (compare_companies)
+qorex-paper compare 300750,300014,002074 --period 2026-09-30 --metrics net --basis ytd --contrast-basis quarter
+
+# 模板选股与口径差异对照 (screen_stocks)
+qorex-paper screen --template total_up_ocf_down --contrast-template sales_up_ocf_down --period 2026-09-30
+
+# 行业主题收入敞口核查 (research_industry)
+qorex-paper industry 储能电池 --view exposure --symbols 300750,300014 --period 2026-06-30
+
+# 检索公告原页或研报表格 (search_evidence)
+qorex-paper evidence --mode page --report-id 1225645132 --page 8 --query "营业总收入 营业收入"
+qorex-paper evidence --mode tables --query "毛利率" --limit 3
+
+# 通用直调任意 MCP 6.0.0 工具（如 verify_claims / test_thesis / track_changes）
+qorex-paper call track_changes --args '{"view":"impact","symbols":["600354"],"since":"2026-10-28","rules":[{"id":"profit_floor","symbol":"600354","metric":"net","period":"2026-09-30","basis":"ytd","op":"gte","value":"1.18","unit":"亿元"}]}'
 ```
-
-With a key, `tools` calls the authenticated server. Without a key it labels the public manifest. A rejected key fails visibly. HTTP 401 indicates an authentication problem, 403 requires an access check and 429 means a limit was reached. Check the account before repeating a request.
-
-| Task | MCP tools |
-|---|---|
-| 数据覆盖、逐项公告、业务指标 | `get_data_coverage`, `get_filing_facts`, `get_business_metrics` |
-| 研究范围与报告 | `list_coverage`, `research_scope`, `get_report_summary`, `unlock_report_full` |
-| 财务、同业与交叉核对 | `get_financial_ground_truth`, `get_peer_valuation_brief`, `get_catalyst_and_flow`, `verify_numbers` |
-| 研报表格和证据 | `search_workpaper_tables`, `search_rag_evidence` |
-| 行业与产业链 | `get_industry_brief`, `trace_supply_chain`, `get_macro_commodity_transmission` |
-| 自选股与市场 | `xray_watchlist`, `market_radar`, `scan_risk_calendar`, `scan_contradictions`, `track_theme_lifecycle`, `get_quant_and_master_lens` |
-
-`facts` 适用于六位 A 股证券代码。省略期间时返回最近有核验项目的一期。未返回的字段保留为缺项。检索[研究文库](https://www.qorexaipaper.com/catalog)时，注明报告日期，分开标明研究预测和法定披露。工具清单及覆盖范围以[在线目录](https://www.qorexaipaper.com/.well-known/mcp.json)和[公开数据说明](https://www.qorexaipaper.com/llms.txt)为准。
 
 ## Development
 
-Run `python -m unittest discover -s tests -v` for local HTTP and stdio tests. No account is required. [MIT license](LICENSE). Financial information is for research and source verification. This project does not provide investment advice.
+```sh
+python -m unittest discover -s tests -v
+```
+
+所有本地单测均使用内建模拟服务器，无需联网或账号。[MIT License](LICENSE)。本站与本工具仅用于客观信息检索、法定披露原文核验与研究辅助，不构成任何证券投资建议。
