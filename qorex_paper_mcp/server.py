@@ -276,6 +276,19 @@ def _run(args) -> None:
         if args.limit is not None:
             payload["limit"] = args.limit
         call_tool_cli("search_evidence", payload)
+    elif args.cmd == "events":
+        payload = {"view": args.view, "limit": args.limit}
+        if args.category and args.category != "all":
+            payload["category"] = args.category
+        if args.sector:
+            payload["sector"] = args.sector
+        if args.symbol:
+            payload["symbol"] = args.symbol
+        if args.query:
+            payload["query"] = args.query
+        if args.priority and args.priority != "all":
+            payload["priority"] = args.priority
+        call_tool_cli("get_market_events", payload)
     elif args.cmd == "call":
         call_tool_cli(args.tool, args.args)
     # Convenient v6-mapped shortcuts for v1.x CLI users
@@ -378,7 +391,25 @@ def cli_main() -> None:
     ev.add_argument("--page", type=int, help="PDF physical page number")
     ev.add_argument("--limit", type=int, help="Max result rows")
 
-    # Generic direct caller for all 10 tools (including verify_claims, test_thesis, track_changes)
+    # 11. get_market_events
+    mev = sub.add_parser("events", help="Read Qorex daily news, Focus briefs, fact penetration, debates or lockup calendar")
+    mev.add_argument(
+        "--view",
+        default="brief",
+        choices=("brief", "feed", "debates", "calendar"),
+    )
+    mev.add_argument(
+        "--category",
+        default="all",
+        choices=("all", "original", "macro", "global", "industry", "company", "market"),
+    )
+    mev.add_argument("--sector", help="Optional Shenwan sector keyword, e.g. 有色金属")
+    mev.add_argument("--symbol", type=_symbol_any, help="Optional 6-digit A-share code")
+    mev.add_argument("--query", help="Optional keyword filter")
+    mev.add_argument("--priority", default="all", choices=("all", "important"))
+    mev.add_argument("--limit", type=int, default=8)
+
+    # Generic direct caller for all 11 tools (including verify_claims, test_thesis, track_changes)
     direct = sub.add_parser("call", help="Invoke any MCP 6.0.0 tool directly with JSON arguments")
     direct.add_argument("tool", help="Tool name, e.g. verify_claims, test_thesis, track_changes")
     direct.add_argument("--args", type=_json_obj, default={}, help="JSON object of tool arguments")

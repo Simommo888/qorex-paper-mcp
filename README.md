@@ -1,8 +1,8 @@
 # Qorex 研记 · MCP 6.0.0 财报原文核验与投研底座
 
-[Qorex 研记首页](https://www.qorexaipaper.com/) · [全市场热力图](https://www.qorexaipaper.com/index.html) · [MCP 6.0.0 接入中心](https://www.qorexaipaper.com/mcp.html) · [Agent Skill 文档](https://www.qorexaipaper.com/skill.md) · [在线服务清单](https://www.qorexaipaper.com/.well-known/mcp.json)
+[Qorex 研记首页](https://www.qorexaipaper.com/) · [全市场热力图](https://www.qorexaipaper.com/index.html) · [每日事记](https://www.qorexaipaper.com/events.html) · [MCP 6.0.0 接入中心](https://www.qorexaipaper.com/mcp.html) · [Agent Skill 文档](https://www.qorexaipaper.com/skill.md) · [在线服务清单](https://www.qorexaipaper.com/.well-known/mcp.json)
 
-`qorex-paper-mcp` (`v2.0.0`) 是 [Qorex 研记](https://www.qorexaipaper.com/) 的官方 **MCP 6.0.0** 本地 stdio 桥接器与命令行工具（Python 3.9+，运行时零第三方依赖）。通过标准 Streamable HTTP 协议（`2025-11-25`）连接 `https://www.qorexaipaper.com/mcp`，将 10 个统一投研与原文核对工具、5 个工作流提示词和 5 类只读资源接入 Claude Code、Cursor、Codex、Claude Desktop 及自定义 Python Agent。
+`qorex-paper-mcp` (`v2.1.0`) 是 [Qorex 研记](https://www.qorexaipaper.com/) 的官方 **MCP 6.0.0** 本地 stdio 桥接器与命令行工具（Python 3.9+，运行时零第三方依赖）。通过标准 Streamable HTTP 协议（`2025-11-25`）连接 `https://www.qorexaipaper.com/mcp`，将 11 个统一投研与原文核对工具（含每日事记与事实穿透）、5 个工作流提示词和 5 类只读资源接入 Claude Code、Cursor、Codex、Claude Desktop 及自定义 Python Agent。
 
 ## 快速体验公开示例（无需密钥）
 
@@ -13,8 +13,8 @@ qorex-paper tools --public
 qorex-paper sample
 ```
 
-- `health`：读取 `/mcp/health`，返回线上 MCP 版本（`6.0.0`）、工具数（`10`）与最新快照日期。
-- `tools --public`：读取 `/.well-known/mcp.json`，列出全部 10 个工具与可用 `view`。
+- `health`：读取 `/mcp/health`，返回线上 MCP 版本（`6.0.0`）、工具数（`11`）与最新快照日期。
+- `tools --public`：读取 `/.well-known/mcp.json`，列出全部 11 个工具与可用 `view`。
 - `sample`：打印宁德时代（`300750`）2026 年三季报公开核验原值、单位、口径及巨潮 PDF 页码直链。
 
 也可以在克隆源码后不安装包直接运行 `python examples/quickstart_demo.py`。
@@ -48,11 +48,11 @@ qorex-paper sample
 
 | 端点 | 说明 | 服务清单 |
 |---|---|---|
-| `https://www.qorexaipaper.com/mcp` | 默认入口，列出 MCP 6.0.0 全部 10 工具，同时兼容旧版 v5 工具名调用 | [/.well-known/mcp.json](https://www.qorexaipaper.com/.well-known/mcp.json) |
+| `https://www.qorexaipaper.com/mcp` | 默认入口，列出 MCP 6.0.0 全部 11 工具，同时兼容旧版 v5 工具名调用 | [/.well-known/mcp.json](https://www.qorexaipaper.com/.well-known/mcp.json) |
 | `https://www.qorexaipaper.com/mcp/v6` | 纯 v6 端点，仅接受 MCP 6.0.0 工具契约 | [/.well-known/mcp-v6.json](https://www.qorexaipaper.com/.well-known/mcp-v6.json) |
 | `https://www.qorexaipaper.com/mcp/v5` | 历史兼容端点（如需保留 v5 `tools/list` 与返回结构，可设 `QOREX_BASE_URL=https://www.qorexaipaper.com/mcp/v5`） | [/.well-known/mcp-v5.json](https://www.qorexaipaper.com/.well-known/mcp-v5.json) |
 
-## MCP 6.0.0 十大统一工具
+## MCP 6.0.0 十一大统一工具
 
 | # | 工具名 | 可选视图 / 模式 | 典型场景 |
 |---:|---|---|---|
@@ -66,6 +66,7 @@ qorex-paper sample
 | 8 | `verify_claims` | 每批最多 50 条逐行声明 | 校稿核对财报数字，输出 `MATCH / UNIT_MATCH / CALIBER_DIFF / CONFLICT / UNVERIFIABLE` |
 | 9 | `test_thesis` | `archive`, `evaluate`, `required` | 验算用户研究假设条件、倒推单季/年度所需增量门槛 |
 | 10 | `track_changes` | `brief`, `changes`, `calendar`, `exposure`, `impact` | 追踪财报更正、公告增量与历史筛选条件受影响清单 |
+| 11 | `get_market_events` | `brief`, `feed`, `debates`, `calendar` | 每日盘面简报、Qorex 今日聚焦龙头横评、实时财经事实穿透与未来 90 天解禁日程 |
 
 - **5 个内置工作流 Prompts**：`audit_financial_claims`、`bear_case_stress_test`、`watchlist_weekly_checkup`、`industry_cycle_deepdive`、`write_research_memo`。
 - **5 类只读 Resources**：`qorex://rules/caliber`、`qorex://frameworks/{industry}`、`qorex://catalog/metrics`、`qorex://catalog/screens`、`qorex://catalog/coverage`。
@@ -97,6 +98,12 @@ qorex-paper industry 储能电池 --view exposure --symbols 300750,300014 --peri
 # 检索公告原页或研报表格 (search_evidence)
 qorex-paper evidence --mode page --report-id 1225645132 --page 8 --query "营业总收入 营业收入"
 qorex-paper evidence --mode tables --query "毛利率" --limit 3
+
+# 每日事记、Qorex 聚焦与事实穿透 (get_market_events)
+qorex-paper events --view brief
+qorex-paper events --view feed --query "铜" --limit 4
+qorex-paper events --view feed --category original
+qorex-paper events --view calendar --limit 8
 
 # 通用直调任意 MCP 6.0.0 工具（如 verify_claims / test_thesis / track_changes）
 qorex-paper call track_changes --args '{"view":"impact","symbols":["600354"],"since":"2026-10-28","rules":[{"id":"profit_floor","symbol":"600354","metric":"net","period":"2026-09-30","basis":"ytd","op":"gte","value":"1.18","unit":"亿元"}]}'

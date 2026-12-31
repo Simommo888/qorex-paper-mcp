@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qorex-paper-mcp"
-version = "2.0.0"
+version = "2.1.0"
 description = "Qorex AI Paper MCP 6.0.0 bridge and CLI for A-share & Hong Kong financial filing verification, business breakdown, peer comparison, screening, and evidence retrieval."
 readme = "README.md"
 license = "MIT"
